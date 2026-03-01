@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>塾 宿題管理システム（詳細版）</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background-color: #f4f7f6; padding: 20px; }
+        h1 { color: #333; text-align: center; }
+        .container { max-width: 1100px; margin: 0 auto; }
+        
+        /* 管理パネル */
+        .admin-panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; text-align: center;}
+        select, input, button { padding: 10px; margin: 5px; border-radius: 4px; border: 1px solid #ddd; }
+        button { cursor: pointer; background-color: #5c67f2; color: white; border: none; font-weight: bold;}
+        button:hover { background-color: #4a54e1; }
+        button.delete-btn { background-color: #ff6b6b; }
+
+        /* セレクターパネル */
+        .selector-panel { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 20px; text-align: center; }
+        .selector-panel select { font-size: 1.1em; }
+
+        /* 生徒テーブル */
+        .student-section { background: white; padding: 20px; margin-bottom: 30px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .student-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 2px solid #5c67f2; padding-bottom: 10px; }
+        .student-info { font-size: 1.5em; font-weight: bold; color: #333; }
+        .subject-tag { font-size: 0.7em; background-color: #eee; padding: 4px 8px; border-radius: 4px; margin-left: 10px; color: #555; }
+        
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        th, td { border: 1px solid #ddd; text-align: center; padding: 6px; font-size: 0.85em; word-wrap: break-word;}
+        th { background-color: #f8f9fa; }
+        
+        /* 課題名入力欄 */
+        .task-input { width: 95%; border: none; text-align: left; font-size: 1em; background: transparent; }
+        .task-input:focus { background: #fff9db; outline: none; }
+        
+        /* ステータスボタン */
+        .status-btn { width: 30px; height: 30px; font-size: 1em; font-weight: bold; border-radius: 4px; border: none; cursor: pointer; transition: 0.2s; padding: 0; }
+        .status-not-started { background-color: #ff6b6b; color: white; } /* ☓ */
+        .status-re-submit { background-color: #fcc419; color: white; }    /* △ */
+        .status-completed { background-color: #51cf66; color: white; }    /* 〇 */
+        .status-empty { background-color: #eee; } /* 空白 */
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>📝 塾 宿題管理システム</h1>
+
+    <div class="admin-panel">
+        <select id="newGrade">
+            <option value="小1">小1</option><option value="小2">小2</option><option value="小3">小3</option>
+            <option value="小4">小4</option><option value="小5">小5</option><option value="小6">小6</option>
+            <option value="中1">中1</option><option value="中2">中2</option><option value="中3">中3</option>
+        </select>
+        <select id="newSubject">
+            <option value="国語">国語</option><option value="算数">算数</option>
+            <option value="理科">理科</option><option value="社会">社会</option>
+        </select>
+        <input type="text" id="newStudentName" placeholder="生徒名">
+        <button onclick="addStudent()">生徒を追加</button>
+        <button onclick="clearAllData()" class="delete-btn">全データ削除</button>
+    </div>
+
+    <div class="selector-panel">
+        <label>表示切替：</label>
+        <select id="filterGrade" onchange="render()">
+            <option value="all">全学年</option>
+            <option value="小1">小1</option><option value="小2">小2</option><option value="小3">小3</option>
+            <option value="小4">小4</option><option value="小5">小5</option><option value="小6">小6</option>
+            <option value="中1">中1</option><option value="中2">中2</option><option value="中3">中3</option>
+        </select>
+        <select id="filterSubject" onchange="render()">
+            <option value="all">全科目</option>
+            <option value="国語">国語</option><option value="算数">算数</option>
+            <option value="理科">理科</option><option value="社会">社会</option>
+        </select>
+    </div>
+
+    <div id="tableContainer"></div>
+</div>
+
+<script>
+    // データ構造: { "生徒名_学年_科目": { name, grade, subject, tasks: [] } }
+    let data = JSON.parse(localStorage.getItem('homeworkDataV3')) || {};
+
+    // 画面更新
+    function render() {
+        const container = document.getElementById('tableContainer');
+        container.innerHTML = '';
+        
+        const filterGrade = document.getElementById('filterGrade').value;
+        const filterSubject = document.getElementById('filterSubject').value;
+
+        // キーでソートして表示
+        Object.keys(data).sort().forEach(key => {
+            const student = data[key];
+
+            // フィルタリング処理
+            if (filterGrade !== 'all' && student.grade !== filterGrade) return;
+            if (filterSubject !== 'all' && student.subject !== filterSubject) return;
+
+            const section = document.createElement('div');
+            section.className = 'student-section';
+
+            // ヘッダー（名前＋学年科目＋削除ボタン）
+            section.innerHTML = `
+                <div class="student-header">
+                    <span class="student-info">👤 ${student.name} <span class="subject-tag">${student.grade} / ${student.subject}</span></span>
+                    <button onclick="deleteStudent('${key}')" class="delete-btn">生徒削除</button>
+                </div>
+            `;
+
+            // テーブル作成
+            const table = document.createElement('table');
+            let tableHTML = `
+                <tr>
+                    <th style="width: 15%;">課題名</th>
+                    ${Array.from({length: 20}, (_, i) => `<th>${i+1}</th>`).join('')}
+                    <th style="width: 5%;">削除</th>
+                </tr>
+            `;
+
+            // 課題行
+            student.tasks.forEach((task, taskIndex) => {
+                tableHTML += `<tr>
+                    <td><input type="text" class="task-input" value="${task.name}" onchange="updateTaskName('${key}', ${taskIndex}, this.value)"></td>
+                    ${task.progress.map((status, colIndex) => `
+                        <td><button class="status-btn ${getStatusClass(status)}" onclick="toggleStatus('${key}', ${taskIndex}, ${colIndex})">${status}</button></td>
+                    `).join('')}
+                    <td><button onclick="deleteTask('${key}', ${taskIndex})" class="delete-btn" style="padding: 2px 6px;">×</button></td>
+                </tr>`;
+            });
+
+            // 課題追加行
+            tableHTML += `<tr>
+                <td colspan="22"><button onclick="addNewTask('${key}')" style="width: 100%; background-color: #2ecc71;">+ 課題を追加</button></td>
+            </tr>`;
+
+            table.innerHTML = tableHTML;
+            section.appendChild(table);
+            container.appendChild(section);
+        });
+        localStorage.setItem('homeworkDataV3', JSON.stringify(data));
+    }
+
+    // ステータスCSS
+    function getStatusClass(status) {
+        if (status === '〇') return 'status-completed';
+        if (status === '△') return 'status-re-submit';
+        if (status === '☓') return 'status-not-started';
+        return 'status-empty';
+    }
+
+    // 生徒追加（学年と科目を含める）
+    function addStudent() {
+        const name = document.getElementById('newStudentName').value;
+        const grade = document.getElementById('newGrade').value;
+        const subject = document.getElementById('newSubject').value;
+        if (!name) return alert('生徒名を入力してください');
+        
+        const key = `${name}_${grade}_${subject}`;
+        if (data[key]) return alert('この学年・科目の生徒は既に登録されています');
+        
+        data[key] = {
+            name: name,
+            grade: grade,
+            subject: subject,
+            tasks: []
+        };
+        document.getElementById('newStudentName').value = '';
+        render();
+    }
+
+    // 生徒削除
+    function deleteStudent(key) {
+        if (confirm(`${data[key].name}さん (${data[key].grade}/${data[key].subject}) を削除しますか？`)) {
+            delete data[key];
+            render();
+        }
+    }
+
+    // 課題追加
+    function addNewTask(key) {
+        data[key].tasks.push({
+            name: "新しい課題",
+            progress: Array(20).fill('☓')
+        });
+        render();
+    }
+
+    // 課題名更新
+    function updateTaskName(key, taskIndex, newName) {
+        data[key].tasks[taskIndex].name = newName;
+        localStorage.setItem('homeworkDataV3', JSON.stringify(data));
+    }
+
+    // 課題削除
+    function deleteTask(key, taskIndex) {
+        data[key].tasks.splice(taskIndex, 1);
+        render();
+    }
+
+    // ステータス切り替え
+    function toggleStatus(key, taskIndex, colIndex) {
+        const currentStatus = data[key].tasks[taskIndex].progress[colIndex];
+        let nextStatus = '☓';
+        if (currentStatus === '☓') nextStatus = '△';
+        else if (currentStatus === '△') nextStatus = '〇';
+        else nextStatus = '☓';
+
+        data[key].tasks[taskIndex].progress[colIndex] = nextStatus;
+        render();
+    }
+
+    // データ全消去
+    function clearAllData() {
+        if (confirm('全てのデータを削除しますか？')) {
+            data = {};
+            render();
+        }
+    }
+
+    render();
+</script>
+
+</body>
+</html>
